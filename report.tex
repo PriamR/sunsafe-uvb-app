@@ -1,0 +1,446 @@
+\documentclass[11pt,a4paper]{article}
+
+% ── Packages ──
+\usepackage[margin=2.2cm]{geometry}
+\usepackage{graphicx}
+\graphicspath{{./}{./figures/}}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{hyperref}
+\usepackage{enumitem}
+\usepackage{float}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{xcolor}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage[T1]{fontenc}
+\usepackage{parskip}
+\usepackage{tabularx}
+\usepackage{multirow}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=blue!60!black,
+    urlcolor=blue!60!black,
+    citecolor=blue!60!black,
+}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small ELEC70126 -- Internet of Things and Applications}
+\fancyhead[R]{\small Sunburn \& Vitamin D}
+\fancyfoot[C]{\thepage}
+
+\titleformat{\section}{\large\bfseries}{\thesection}{1em}{}
+\titleformat{\subsection}{\normalsize\bfseries}{\thesubsection}{1em}{}
+
+% ══════════════════════════════════════════════════════════════════════
+\begin{document}
+
+% ── Title Block (matching template) ──
+\begin{center}
+    {\Large\bfseries IX $\mid$ ELEC70126 -- Internet of Things and Applications}\\[6pt]
+    {\large Module Assignment}\\[12pt]
+    {\large Priyam Rai}\\[8pt]
+    \begin{tabular}{@{}ll@{}}
+        \textbf{Module code and Name} & ELEC70126 -- Internet of Things and Applications \\
+        \textbf{Student CID}          & 06069924 \\
+        \textbf{Assessment date}       & 2pm 25/03/2026 \\
+        \textbf{Code \& Data}          & \url{https://github.com/YOUR_USERNAME/sunburn-vitd-iot} \\
+    \end{tabular}
+\end{center}
+
+\vspace{0.5em}
+\noindent\rule{\textwidth}{0.8pt}
+
+% ══════════════════════════════════════════════════════════════
+%                      PART 1: SENSING
+% ══════════════════════════════════════════════════════════════
+
+\section*{Part 1: Sensing}
+
+% ──────────────────────────────────────────────────────────────
+\subsection{Introduction and Objectives}
+
+Ultraviolet radiation presents a paradox: excessive UV exposure causes sunburn and raises skin cancer risk, while moderate exposure is essential for vitamin D synthesis. Most people navigate this trade-off with vague advice, but the optimal balance depends on real-time UV intensity, skin type, and actual time spent outdoors.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.82\textwidth]{system_architecture.png}
+\caption{System architecture: data flows from three sensing sources through a FastAPI backend and analytics pipeline to the mobile frontend.}
+\label{fig:arch}
+\end{figure}
+
+This project addresses that gap by building a complete Internet of Things platform that continuously acquires UV and weather data, processes it through scientifically grounded formulas, and delivers personalised sunburn risk assessments alongside vitamin D production estimates. The core objective is to help users answer a simple but important question: \textit{how long can I safely stay in the sun today to maximise vitamin D without burning?}
+
+The platform was designed around three main goals:
+
+\begin{enumerate}[nosep]
+    \item Continuously acquire at least one week of time series data from multiple sensing sources of fundamentally different nature.
+    \item Apply rule based estimation and deep learning forecasting to transform raw UV readings into actionable health insights.
+    \item Present those insights through an interactive mobile application (Android APK via Capacitor) with live Bluetooth sensor tracking, progress bars, historical charts, and push notifications.
+\end{enumerate}
+
+To satisfy the sensing requirement, the system ingests data from three distinct sources: satellite-derived weather observations via the Open-Meteo API, a UV sensor (Dollatek GUVA-S12SD on a Heltec V3 microcontroller) collecting data for 12 continuous days, and user-generated exposure logs recorded through the application. Together these cover environmental conditions, ground-truth UV measurement, and behavioural tracking.
+
+% ──────────────────────────────────────────────────────────────
+\subsection{Data Sources and Sensing Set-up}
+
+The project employs three fundamentally different time series data sources. This section describes each source, its hardware or software setup, and the nature of the signals it produces.
+
+\subsubsection{Source 1: Open-Meteo Environmental API}
+
+The primary environmental data comes from the Open-Meteo forecast and archive APIs, which aggregate satellite observations, ground station measurements, and numerical weather models. Two endpoints are used:
+\begin{itemize}[nosep]
+    \item \texttt{api.open-meteo.com/v1/forecast}: provides real time and short term forecast data including hourly UV index, temperature at 2\,m, relative humidity, cloud cover, wind speed, solar radiation, and surface pressure.
+    \item \texttt{archive-api.open-meteo.com/v1/archive}: provides historical daily and hourly data used for the 14-day timeline, trend cards in the app, and for training the LSTM forecasting model (five years of history).
+\end{itemize}
+
+The default sensing location is London (51.5072\textdegree{}N, 0.1276\textdegree{}W), though the system supports any coordinates via browser geolocation. All API calls are parameterised by latitude, longitude, and timezone, making the pipeline fully location aware.
+
+For the data collection window, Notebook~01 fetched over two weeks of hourly observations (17+ variables per hour) and daily summaries (UV max, temperature range, cloud cover mean, sunrise/sunset times). Notebook~02 then derived health metrics for multiple skin type and exposure combinations across the full dataset.
+
+\subsubsection{Source 2: Dollatek Wearable UV Sensor}
+
+The second data source is a UV sensor built around the \textbf{Dollatek GUVA-S12SD} analogue UV photodiode, interfaced with a \textbf{Heltec WiFi LoRa 32 V3} microcontroller. It is important to note that this is \emph{not} a completed wearable device --- the data was collected from a \textbf{static sensor} positioned outdoors (e.g.\ on a windowsill or garden table) for the collection period. The ``wearable'' framing in the application reflects the aspirational end-product; in reality, a body-worn deployment would yield different readings due to body angle attenuation, limb orientation relative to the sun, partial occlusion by clothing, and skin proximity thermal effects. The sensor module consists of three main components:
+
+\begin{itemize}[nosep]
+    \item \textbf{GUVA-S12SD UV photodiode}: a Gallium Nitride based Schottky type detector with spectral response in the 240\,nm to 370\,nm range, covering both UVA and UVB bands. It outputs an analogue voltage proportional to UV irradiance.
+    \item \textbf{Temperature and humidity sensor}: a co-located digital sensor that records device temperature (\textdegree{}C) and relative humidity (\%RH), enabling environmental context and cross referencing with the API source.
+    \item \textbf{Heltec V3 microcontroller}: an ESP32-S3 based board with integrated WiFi and BLE, handling analogue to digital conversion of the photodiode output, managing sampling at 10-second intervals, and streaming data via Bluetooth Low Energy to a receiving device for CSV logging.
+\end{itemize}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.45\textwidth]{sensorimage.jpg}
+\caption{The Dollatek GUVA-S12SD UV sensor connected to the Heltec V3 microcontroller used for static data collection.}
+\label{fig:sensor}
+\end{figure}
+
+The sensor was positioned in a fixed outdoor location during daylight hours (approximately 06:30 to 22:30 UTC) for 12 consecutive days from 11 March to 22 March 2026, all within the London area. This produced a dataset of \textbf{69,132 rows} with the following columns: \texttt{timestamp\_utc}, \texttt{sensor\_id}, \texttt{uv\_index}, \texttt{device\_temperature\_c}, \texttt{relative\_humidity\_pct}, \texttt{sensor\_status}, and \texttt{notes}.
+
+The sensor status field captures operational states including \texttt{ok} (normal operation), \texttt{calibrating} (cold start during the first five minutes after powering on), \texttt{covered} (sensor occluded by an object or moved indoors), and \texttt{low\_battery}. The notes field provides contextual annotations such as ``morning outdoor,'' ``indoors,'' ``midday sun,'' or ``overcast,'' which are useful for understanding the relationship between placement conditions and UV exposure.
+
+A notable characteristic of this source is the thermal offset: because the sensor sits in an enclosed housing on a surface that absorbs solar radiation, its temperature readings are consistently 2 to 5\textdegree{}C above the ambient temperature reported by the API (see Figure~\ref{fig:temp-offset}). In a true wearable scenario, body heat would introduce an additional offset (skin contact typically adds 1.5 to 4\textdegree{}C), which means a real wearable deployment would show an even larger temperature differential and potentially different UV readings due to the wearer's body angle relative to the sun changing throughout the day.
+
+\subsubsection{Source 3: User Exposure Event Logs}
+
+The third time series source consists of manually logged outdoor exposure events submitted by the user through the web application. Each event records the timestamp, duration in minutes, sunscreen SPF applied, and optional free text notes. This behavioural data source is fundamentally different from the other two because it captures subjective, self reported information rather than physical measurements.
+
+Exposure events are stored in an SQLite database (table \texttt{user\_exposure\_events}) and are used by the frontend to calculate how much of the day's safe exposure window has been consumed. The irregular, event driven nature of this data contrasts sharply with the fixed interval sampling of the API (hourly) and wearable sensor (every 10 seconds), giving the system three complementary temporal resolutions to work with.
+
+% ──────────────────────────────────────────────────────────────
+\subsection{Data Collection and Storage/Communications Process}
+
+\subsubsection{Acquisition Pipeline}
+
+Data acquisition follows a notebook driven pipeline implemented across three Jupyter notebooks:
+
+\textbf{Notebook~01 (Data Logging):} Connects to the Open-Meteo archive API, downloads hourly and daily weather observations for the configured location and date range, normalises timestamps, deduplicates by (location, timestamp) key, and appends to two CSV files: \texttt{hourly\_weather\_uv\_log.csv} (17+ columns) and \texttt{daily\_weather\_uv\_log.csv} (8 columns). The notebook handles incremental updates so that re-running it only fetches new data rather than duplicating existing rows.
+
+\textbf{Notebook~02 (Rule Based Estimation):} Takes the hourly weather CSV from Notebook~01 and computes derived health metrics for every combination of skin type (Fitzpatrick 1 through 5) and exposure level (10\%, 25\%, 50\%). For each hourly observation, it calculates time to burn, vitamin D production rate, safe window duration, and vitamin D gained within the safe window. Results are written to \texttt{hourly\_risk\_vitd\_estimates.csv} and \texttt{daily\_risk\_vitd\_summary.csv}.
+
+\textbf{Notebook~03 (LSTM Forecasting):} Downloads five years of historical hourly weather from the Open-Meteo archive, aggregates to daily resolution, engineers 18 features (including cyclical day-of-year encoding, lagged UV and cloud values, and rolling 7-day means), and trains a bidirectional LSTM with MC Dropout for next-day UV and cloud cover prediction. Outputs include the trained model weights (\texttt{.pt} file), scaler parameters (JSON), and pre-computed forecast CSVs that the backend serves at runtime. This separation means the backend has no PyTorch dependency and starts instantly.
+
+The wearable sensor data arrives as a single CSV file (\texttt{wearable\_uv\_sensor\_feed.csv}) transferred from the BLE receiver. No additional preprocessing notebook is needed because the backend's \texttt{get\_wearable\_sensor\_feed()} function reads the CSV directly and handles parsing, type conversion, and row limiting at query time.
+
+\subsubsection{Storage Architecture}
+
+The system uses two complementary storage mechanisms:
+
+\begin{itemize}[nosep]
+    \item \textbf{CSV files} (in \texttt{data/logs/} and \texttt{data/models/}): used for all time series data and model artefacts. CSVs were chosen for simplicity, portability, and direct compatibility with pandas and the notebook pipeline. Model outputs (forecast CSVs, scaler parameters, training metadata) are stored alongside the trained \texttt{.pt} weights.
+    \item \textbf{SQLite database} (\texttt{sunburn\_app.db}): used for structured relational data that benefits from ACID guarantees. Three tables are maintained: \texttt{user\_profiles} (skin type, location, preferences), \texttt{user\_exposure\_events} (behavioural logs), and \texttt{notification\_events} (audit trail of daily alert decisions).
+\end{itemize}
+
+\subsubsection{Communications}
+
+The backend exposes a RESTful API built with FastAPI, serving 11 endpoints over HTTP. The frontend communicates with the backend exclusively through JSON over these REST endpoints. External data is fetched server side via HTTPS calls to the Open-Meteo and Nominatim APIs. For the wearable sensor, data transfer happens via BLE to a local receiver which writes the CSV; the backend then reads this file on demand when the \texttt{/wearable-sensor-feed} endpoint is called.
+
+For server side data (weather, forecasts, exposure events), the request response pattern of REST is well suited. Live BLE sensor data, however, flows directly from the Bluetooth device to the frontend via the Web Bluetooth API, bypassing the server entirely. This hybrid architecture keeps the backend simple while enabling real time sub-second sensor updates on the client.
+
+% ──────────────────────────────────────────────────────────────
+\subsection{Basic Characteristics of the End-to-End Data Acquisition Setup}
+
+Table~\ref{tab:data-sources} summarises the key characteristics of each data source.
+
+\begin{table}[H]
+\centering
+\caption{Comparison of the three time series data sources.}
+\label{tab:data-sources}
+\small
+\begin{tabularx}{\textwidth}{@{}lXXX@{}}
+\toprule
+\textbf{Characteristic} & \textbf{Open-Meteo API} & \textbf{Wearable Sensor} & \textbf{User Events} \\
+\midrule
+Type & Environmental (satellite + ground) & Static sensor (photodiode + temp/humidity) & Behavioural (self-report) \\
+Sampling rate & 1 hour & 10 seconds & Irregular (event-driven) \\
+Collection period & 14+ days (live) / 5 years (LSTM training) & 12 days continuous & Ongoing \\
+Data volume & $\sim$5,000 hourly rows & 69,132 rows & Varies by user \\
+Variables & UV, temp, humidity, cloud, wind, radiation, pressure & UV, temp, humidity, status, notes & Duration, SPF, notes \\
+Storage & CSV files & CSV file & SQLite database \\
+Latency & Near real-time (API call) & Batch (CSV transfer) & Immediate (user submit) \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\textwidth]{figures/sensor_uv_timeseries.png}
+\caption{12-day UV index trace from the sensor (1-min averages). Diurnal cycles peak at midday; zero readings indicate nighttime or indoor periods.}
+\label{fig:sensor-ts}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.78\textwidth]{figures/api_vs_sensor_uv.png}
+\caption{Mean UV index by hour of day: Open-Meteo API (Feb) vs sensor (Mar). The sensor reads consistently lower due to fixed positioning and indoor zero-out.}
+\label{fig:api-vs-sensor}
+\end{figure}
+
+\textbf{Sampling and temporal resolution.} The three sources span three orders of magnitude in sampling frequency: the sensor produces a reading every 10 seconds (0.1\,Hz), the API provides hourly snapshots (0.00028\,Hz), and user events occur 1 to 5 times per day. This diversity enables the system to capture fast UV fluctuations (cloud transients), steady environmental trends (hourly weather), and slow behavioural patterns (daily exposure habits).
+
+\textbf{Data cleaning and filtering.} Several cleaning steps are applied across the pipeline:
+\begin{itemize}[nosep]
+    \item \textit{Deduplication}: Notebook~01 prevents duplicate hourly rows by checking existing timestamps before appending.
+    \item \textit{Status filtering}: The wearable sensor's \texttt{sensor\_status} field allows the frontend to exclude or flag readings taken during calibration or when the sensor is covered.
+    \item \textit{Indoor/outdoor classification}: UV readings below 0.1 from the wearable reliably indicate indoor periods, enabling automatic segmentation without requiring user input.
+    \item \textit{Thermal offset correction}: The systematic temperature offset (2 to 5\textdegree{}C above ambient due to solar absorption by the housing) is documented but intentionally not subtracted, since it serves as a useful discriminative feature for indoor/outdoor classification.
+    \item \textit{Input clamping}: The risk engine clamps UV index to $\geq 0$, exposure fraction to $[0, 1]$, and SPF to $[0, 100]$ to prevent nonsensical results from edge cases.
+\end{itemize}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.78\textwidth]{figures/daily_uv_temp.png}
+\caption{Daily max UV index (bars) and temperature range (lines) from Open-Meteo over the collection period.}
+\label{fig:daily-uv-temp}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.82\textwidth]{figures/temp_offset.png}
+\caption{Left: hourly temperature profile --- sensor (mean 14.8\textdegree{}C) vs API ambient (mean 11.5\textdegree{}C), showing a $\sim$3\textdegree{}C thermal offset. Right: sensor temperature distribution.}
+\label{fig:temp-offset}
+\end{figure}
+
+\textbf{Reliability and error handling.} The backend wraps all external API calls in timeout-protected handlers (15-second timeout) and raises a custom \texttt{DataNotReadyError} if data is unavailable, which the frontend handles gracefully by showing cached or default values. The wearable CSV reader tolerates missing columns and empty fields through defensive parsing with fallback defaults.
+
+% ══════════════════════════════════════════════════════════════
+%                    PART 2: INTERNET OF THINGS
+% ══════════════════════════════════════════════════════════════
+
+\newpage
+\section*{Part 2: Internet of Things}
+
+% ──────────────────────────────────────────────────────────────
+\subsection{Data Interaction, Visualisation, and Actuation Platform}
+
+The user facing component is a single page web application built with vanilla HTML, CSS, and JavaScript. It communicates with a Python FastAPI backend and presents all data through five interactive tabs, each designed around a specific user need. The interface is mobile first, fully responsive, and adapts its visual theme dynamically based on current UV conditions.
+
+\subsubsection{Tab Structure and User Interaction}
+
+\begin{figure}[H]
+\centering
+\begin{minipage}{0.19\textwidth}\centering
+\includegraphics[width=\textwidth,height=7.5cm,keepaspectratio]{Home1.png}
+\end{minipage}\hfill
+\begin{minipage}{0.19\textwidth}\centering
+\includegraphics[width=\textwidth,height=7.5cm,keepaspectratio]{Home2.png}
+\end{minipage}\hfill
+\begin{minipage}{0.19\textwidth}\centering
+\includegraphics[width=\textwidth,height=7.5cm,keepaspectratio]{sunrisktab.png}
+\end{minipage}\hfill
+\begin{minipage}{0.19\textwidth}\centering
+\includegraphics[width=\textwidth,height=7.5cm,keepaspectratio]{vitaminDtab.png}
+\end{minipage}\hfill
+\begin{minipage}{0.19\textwidth}\centering
+\includegraphics[width=\textwidth,height=7.5cm,keepaspectratio]{Forecasttab.png}
+\end{minipage}
+\caption{Application UI across five tabs. From left: Home dashboard (top \& bottom), Sun Safety with burn-risk progress bar, Vitamin D with intake tracker, and Forecast with LSTM predictions.}
+\label{fig:app-screens}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.28\textwidth,height=7cm,keepaspectratio]{Userinput.png}
+\caption{User profile panel: skin type, exposure level, SPF, and geolocation configuration.}
+\label{fig:app-profile}
+\end{figure}
+
+\textbf{Home Tab.} The dashboard displays a hero recommendation card (e.g., ``High burn risk, short safe window''), a 2$\times$2 glance grid (risk level, vitamin D yield, best hours, forecast confidence), an hour-by-hour outdoor planner colour-coded by risk tier, an exposure logger, and a three-day forecast strip (Figure~\ref{fig:app-screens}).
+
+\textbf{Forecast Tab.} Shows next-day UV and cloud predictions from the LSTM model alongside live Open-Meteo conditions, with a scrollable 14-day timeline of historical and forecast day cards.
+
+\textbf{Sun Safety Tab.} Displays bare-skin and SPF-adjusted burn times, current risk level, a live BLE sensor banner, and a \textbf{warning-style progress bar} tracking cumulative exposure as a percentage of the burn limit (green $\rightarrow$ amber $\rightarrow$ red). Push notifications fire when the safe window is nearly exhausted. A Chart.js line graph plots UV index and time-to-burn over historical and current data.
+
+\textbf{Vitamin D Tab.} Shows IU/hr production rate, total achievable IU, and a 14-day trend. A \textbf{daily intake progress bar} (blue $\rightarrow$ green) tracks production against the 1000\,IU target. A Chart.js bar chart displays daily vitamin D potential. A notification fires when the target is reached.
+
+\textbf{Wearable Tab.} Displays the latest sensor reading, status, a scrollable table of recent CSV rows, and a four-card grid comparing sensor UV against the API forecast, burn risk, vitamin D rate, and cumulative UV dose.
+
+\subsubsection{Live BLE Sensor Tracking}
+
+The application implements live BLE connectivity via the Web Bluetooth API. Users pair with a UV sensor broadcasting the Environmental Sensing service (UUID \texttt{0x181A}) from the browser or Capacitor Android wrapper. Each incoming reading is processed through the risk engine, updating cumulative exposure time and vitamin D production stored in \texttt{localStorage} (keyed by date). When cumulative exposure reaches 75\% of burn time, a warning notification fires; when vitamin D reaches 1000\,IU, a congratulatory notification is sent. A ``Simulate BLE'' button replays the 69,132-row CSV at accelerated speed for demonstration.
+
+\subsubsection{Notifications, Theming, and Profile}
+
+The notification system operates at two levels: an in-app toast banner for immediate feedback, and system-level alerts via the browser Notification API or Capacitor's \texttt{@capacitor/local-notifications} plugin for background delivery. Triggers include approaching/exceeding the burn limit and reaching the vitamin D target.
+
+Four dynamic visual themes switch automatically based on conditions: \textbf{Beach} (default), \textbf{Grey} (cloud $>$80\%, UV $<$1.5), \textbf{Fire} (UV $\geq$8), and \textbf{Night} (manual toggle). Themes are implemented via CSS custom properties with 0.35\,s transitions.
+
+A hamburger menu provides profile configuration: Fitzpatrick skin type (I--VI), exposure level, SPF, and geolocation via the browser Geolocation API with Nominatim reverse geocoding (Figure~\ref{fig:app-profile}). Settings persist in localStorage and sync to the backend.
+
+% ──────────────────────────────────────────────────────────────
+\subsection{Data Analytics, Inferences, and Insights}
+
+The analytics layer transforms raw UV and weather data into health relevant metrics through two complementary approaches: a deterministic rule based engine and a deep learning forecaster.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.82\textwidth]{figures/burn_time_heatmap.png}
+\caption{Burn time heatmap (minutes) across skin types and days. Type~1--2 show short burn windows on high-UV days.}
+\label{fig:burn-heatmap}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\begin{minipage}{0.52\textwidth}\centering
+\includegraphics[width=\textwidth]{figures/vitd_by_skin_type.png}
+\end{minipage}\hfill
+\begin{minipage}{0.46\textwidth}\centering
+\includegraphics[width=\textwidth]{figures/indoor_outdoor.png}
+\end{minipage}
+\caption{Left: daily vitamin D estimates by skin type at 25\% exposure (dashed line = 1000\,IU target). Right: sensor-derived indoor vs outdoor time per day from 69,132 readings.}
+\label{fig:vitd-indoor}
+\end{figure}
+
+\subsubsection{Rule Based Risk Engine}
+
+The risk engine implements six interrelated formulas grounded in dermatological literature on Minimal Erythemal Dose (MED):
+
+\textbf{Time to burn (bare skin):}
+\begin{equation}
+    T_{\text{burn}}^{\text{bare}} = \frac{C_{\text{burn}} \times S}{UV}
+\end{equation}
+where $C_{\text{burn}} = 60$ is an empirical constant calibrated so that Fitzpatrick Type~I skin burns in approximately 60 minutes at UV index~1, and $S$ is a skin multiplier derived from MED values in the literature ($S = 1.0$ for Type~I through $S = 5.0$ for Type~VI).
+
+\textbf{Time to burn (with sunscreen):}
+\begin{equation}
+    T_{\text{burn}}^{\text{SPF}} = T_{\text{burn}}^{\text{bare}} \times \max(1, \text{SPF})
+\end{equation}
+
+\textbf{Vitamin D production rate (bare skin):}
+\begin{equation}
+    D_{\text{rate}}^{\text{bare}} = K_{\text{vitD}} \times UV \times E \times \frac{1}{S}
+\end{equation}
+where $K_{\text{vitD}} = 400$ IU/hr is the baseline production constant for Type~I skin at UV index~1 with full body exposure, and $E \in \{0.10, 0.25, 0.50\}$ is the fraction of skin exposed.
+
+\textbf{Vitamin D rate with sunscreen:}
+\begin{equation}
+    D_{\text{rate}}^{\text{SPF}} = D_{\text{rate}}^{\text{bare}} \times \frac{1}{\max(1, \text{SPF})}
+\end{equation}
+This reflects the fact that sunscreen blocks the UVB wavelengths (280--315\,nm) responsible for vitamin D synthesis.
+
+\textbf{Safe exposure window:}
+\begin{equation}
+    W_{\text{safe}} = T_{\text{burn}}^{\text{bare}} \times 0.75
+\end{equation}
+The 75\% factor provides a conservative safety margin below the erythemal threshold.
+
+\textbf{Vitamin D gained in safe window:}
+\begin{equation}
+    D_{\text{window}} = D_{\text{rate}}^{\text{bare}} \times \frac{W_{\text{safe}}}{60}
+\end{equation}
+This is the central metric of the application, as it directly quantifies how much vitamin D the user can safely produce before needing to apply sunscreen or seek shade.
+
+\textbf{Risk classification} assigns a categorical level based on bare skin burn time: Extreme ($\leq$15\,min), Very High (15--30\,min), High (30--60\,min), Moderate (60--120\,min), or Low ($>$120\,min).
+
+A context aware \textbf{recommendation engine} then combines the UV tier, safe window length, vitamin D yield, and SPF status into a natural language advice sentence that appears on the Home and Sun Safety tabs.
+
+\subsubsection{LSTM Forecasting with Uncertainty Quantification}
+
+For predicting next-day UV index and cloud cover, the system employs a bidirectional Long Short-Term Memory network trained offline in Notebook~03 on five years of London weather data (2021--2026). The model architecture consists of:
+
+\begin{itemize}[nosep]
+    \item Input LayerNorm applied to 18 engineered daily features (including cyclical day-of-year encoding, lagged UV/cloud values from $t{-}1$, $t{-}3$, $t{-}7$, and rolling 7-day means).
+    \item A 2-layer bidirectional LSTM with 96 hidden units per direction and 30\% dropout.
+    \item A pooling layer that concatenates the last hidden state with the sequence mean.
+    \item A feed-forward head (Linear $\rightarrow$ ReLU $\rightarrow$ LayerNorm $\rightarrow$ Dropout $\rightarrow$ Linear) mapping to two targets: next-day UV index max and cloud cover mean.
+\end{itemize}
+
+Training used Adam ($\text{lr} = 8 \times 10^{-4}$, weight decay $10^{-4}$), batch size 128, a ReduceLROnPlateau scheduler (factor 0.5, patience 5), early stopping on validation loss, and SmoothL1Loss ($\beta = 0.5$) for outlier robustness. The data was split 70/15/15 for train/validation/test.
+
+The key feature is \textbf{Monte Carlo Dropout} inference: at prediction time, dropout remains enabled and the model performs 50 stochastic forward passes. The mean and standard deviation across these passes provide both a point estimate and an uncertainty interval.
+
+\textbf{Offline pipeline, not runtime model.} A deliberate architectural decision was made to run the LSTM as an \emph{offline batch pipeline} rather than a runtime service. Notebook~03 trains the model, runs inference, and writes the resulting predictions to CSV files (\texttt{forecast\_uv\_cloud\_mc\_dropout.csv} and \texttt{forecast\_health\_metrics\_mc\_dropout.csv}). The FastAPI backend then simply reads these pre-computed CSVs via its \texttt{/forecast} endpoint. This separation has three practical advantages:
+
+\begin{enumerate}[nosep]
+    \item The backend has \textbf{zero PyTorch dependency}, making it lightweight and fast to start.
+    \item The model can be retrained or swapped out without touching the backend code.
+    \item Inference latency is eliminated from the API response path --- the forecast CSV is read in microseconds.
+\end{enumerate}
+
+The trade-off is that predictions are only as fresh as the last notebook run. In a production system, this could be automated with a scheduled job (e.g.\ a daily cron task), but for the coursework prototype, manual notebook execution before each demonstration is sufficient.
+
+\subsubsection{Real-Time Cumulative Exposure Tracking}
+
+Beyond static per-request calculations, the system performs continuous cumulative tracking when a BLE sensor is connected. Each 10-second reading triggers an incremental update to two running totals:
+
+\begin{equation}
+    \text{Cumulative burn minutes} = \sum_{i=1}^{n} \Delta t_i \quad \text{where UV}_i > 0.2
+\end{equation}
+\begin{equation}
+    \text{Cumulative vitamin D} = \sum_{i=1}^{n} D_{\text{rate}}^{\text{bare}}(\text{UV}_i) \times \frac{\Delta t_i}{60}
+\end{equation}
+
+These running totals drive the progress bars and notification triggers. The burn progress bar compares cumulative exposure against the current burn limit $T_{\text{burn}}^{\text{SPF}}$, while the vitamin D bar compares cumulative IU against the 1000\,IU daily target. This continuous tracking transforms the application from a static calculator into a live health monitor.
+
+\subsubsection{Cross-Source Signal Comparison}
+
+One of the more insightful analyses enabled by having three data sources is comparing the sensor's UV readings against the API's satellite derived values. The Wearable tab displays a ``Sensor vs Forecast'' card showing the delta between sensor UV and forecast UV. Systematic discrepancies arise from several real world factors (see Figure~\ref{fig:api-vs-sensor}):
+
+\begin{itemize}[nosep]
+    \item \textit{Positioning effects}: the static sensor's fixed orientation and partial shading by nearby objects cause systematic under-reading relative to the satellite-derived value. In a true wearable deployment, body angle attenuation would further reduce readings since a wrist-mounted sensor rarely faces the sun directly.
+    \item \textit{Indoor zero-out}: when the sensor is brought indoors or covered, it drops to near zero while the API still reports the outdoor UV level.
+    \item \textit{Cloud transient sensitivity}: the sensor captures rapid UV fluctuations from passing clouds at 10-second resolution, which the hourly API data smooths over.
+\end{itemize}
+
+These discrepancies are not errors; they reveal the difference between \textit{ambient UV} (what the sun is producing) and \textit{received UV} (what actually hits the user's skin), which is arguably the more relevant quantity for health calculations.
+
+% ──────────────────────────────────────────────────────────────
+\subsection{Discussions on the Important Aspects of the Project}
+
+\subsubsection{Design Choices and Trade-offs}
+
+Several design decisions involved deliberate trade-offs:
+
+\textbf{Local processing vs cloud.} All computation runs locally, eliminating server latency and keeping health data private. The trade-off is single-user capacity, appropriate for a prototype.
+
+\textbf{CSV vs database.} Time series data uses CSV for simplicity and pandas compatibility; structured profile data uses SQLite. A production system would use a time series database, but for $<$70,000 rows CSV is sufficient.
+
+\textbf{Conservative safety margin.} The 75\% burn-time factor trades some vitamin D yield for a meaningful safety buffer, accounting for uncertainty in UV measurements and individual skin response.
+
+\textbf{Hybrid REST + BLE architecture.} Server-side data flows through REST endpoints; live sensor data streams directly from BLE to the browser, keeping the backend simple while enabling sub-second updates.
+
+\textbf{Capacitor for Android.} The APK uses Capacitor (Ionic) rather than Cordova, providing modern WebView wrapping, native plugin support (\texttt{@capacitor/local-notifications}), and a simpler project structure. The web frontend runs unmodified inside the shell.
+
+\subsubsection{Scalability and Complexity}
+
+The architecture supports scaling to multiple users: the profile system already handles independent user IDs with separate exposure logs and notification preferences. Transitioning to a multi-user deployment would require adding authentication, replacing SQLite with PostgreSQL, and deploying behind a reverse proxy. The sensor integration demonstrates real-world IoT complexity: handling calibration periods, occlusion, battery status, and the physical limitations of fixed-position sensing.
+
+% ──────────────────────────────────────────────────────────────
+\subsection{Avenues for Future Work and Potential Impact}
+
+Several extensions would strengthen the platform:
+
+\textbf{Personalised calibration.} As the system accumulates user exposure events alongside sensor readings, it could learn individual burn sensitivity rather than relying on population-level Fitzpatrick categories, applying per-user correction factors to the skin multiplier.
+
+\textbf{Cloud deployment and automation.} Containerising with Docker and deploying to a cloud provider would enable multi-device access. A daily cron job could automate LSTM retraining, keeping forecasts fresh without manual notebook execution.
+
+\textbf{Model improvements.} The LSTM could be enhanced with attention mechanisms or replaced by a Transformer architecture for longer-horizon predictions.
+
+\textbf{Public health impact.} At scale, aggregating anonymised exposure data could reveal population-level patterns, helping agencies identify communities at risk of vitamin D deficiency or excessive UV exposure --- the gap between \textit{ambient} and \textit{received} UV dose is a largely unmeasured quantity in public health research.
+
+% ══════════════════════════════════════════════════════════════
+
+\end{document}

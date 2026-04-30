@@ -1,0 +1,69 @@
+# Node / JS
+node_modules/
+npm-debug.log*
+dist/
+.parcel-cache/
+.cache/
+
+# Python
+__pycache__/
+*.py[cod]
+*.so
+.venv/
+venv/
+env/
+*.egg-info/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Environment files
+.env
+.env.local
+
+# Large data / model files
+data/models/*.pt
+data/models/*.pth
+data/logs/*.csv
+
+# But keep model metadata (small JSON)
+!data/models/*.json
+
+# Generated / compiled output
+*.aux
+*.log
+*.out
+*.synctex.gz
+*.toc
+
+# PDFs and reports
+*.pdf
+*.docx
+
+# LaTeX intermediate files
+report*.aux
+report*.log
+report*.out
+report_10page*
+report_7page*
+
+# Capacitor build outputs  
+android/
+ios/
+www/
+
+# Error / debug dump files
+errors.txt
+errcheck.txt
+ec.txt
+pc.txt
+_*.txt
+_*.json
+
+# App screenshots (committed separately if needed)
+*.png
+*.jpg
+
+# OS
+.DS_Store
+Thumbs.db

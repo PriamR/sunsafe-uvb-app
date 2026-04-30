@@ -1,0 +1,447 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#2ec4b6" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <title>SunSafe — Sunburn & Vitamin D</title>
+  <link rel="stylesheet" href="./styles.css" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+</head>
+<body data-theme="beach">
+
+  <!-- Overlay for side panel -->
+  <div class="overlay" id="overlay"></div>
+
+  <!-- Side panel (hamburger menu) -->
+  <aside class="side-panel" id="side-panel">
+    <div class="sp-header">
+      <h2>Menu</h2>
+      <button class="sp-close" id="sp-close" aria-label="Close menu">&times;</button>
+    </div>
+
+    <div class="sp-body">
+      <!-- Profile -->
+      <section class="sp-section">
+        <h3>Profile</h3>
+
+        <label class="sp-label">
+          Skin Type
+          <select id="inp-skin">
+            <option value="1">Type 1 — Very Light</option>
+            <option value="2">Type 2 — Light</option>
+            <option value="3" selected>Type 3 — Medium</option>
+            <option value="4">Type 4 — Dark</option>
+            <option value="5">Type 5 — Very Dark</option>
+            <option value="6">Type 6 — Deeply Pigmented</option>
+          </select>
+        </label>
+
+        <label class="sp-label">
+          Skin Exposure
+          <select id="inp-exposure">
+            <option value="0.10">Minimal (10 %)</option>
+            <option value="0.25" selected>Moderate (25 %)</option>
+            <option value="0.50">High (50 %)</option>
+          </select>
+        </label>
+
+        <label class="sp-label">
+          Sunscreen SPF
+          <input type="number" id="inp-spf" min="0" max="100" value="0" />
+        </label>
+
+        <button class="btn-secondary" id="btn-use-location" type="button">Use My Location</button>
+        <p class="sp-hint" id="location-status">Using default project location</p>
+
+        <button class="btn-primary" id="btn-save-profile">Save Profile</button>
+        <p class="sp-hint" id="profile-status"></p>
+      </section>
+
+      <!-- Settings -->
+      <section class="sp-section">
+        <h3>Settings</h3>
+        <label class="toggle-row">
+          <span>Night Mode</span>
+          <input type="checkbox" id="inp-night" />
+          <span class="toggle-track"><span class="toggle-thumb"></span></span>
+        </label>
+        <label class="toggle-row">
+          <span>Bluetooth Sensor</span>
+          <input type="checkbox" id="inp-sensor-enabled" />
+          <span class="toggle-track"><span class="toggle-thumb"></span></span>
+        </label>
+        <p class="sp-hint">Show sensor-based exposure logging inside Sun Safety and Vitamin D.</p>
+
+        <button class="btn-secondary" id="btn-ble-connect" type="button">🔗 Connect BLE Sensor</button>
+        <button class="btn-secondary" id="btn-ble-simulate" type="button">📡 Simulate BLE (CSV Demo)</button>
+        <p class="sp-hint" id="ble-status">Connect a real BLE UV sensor or simulate using wearable CSV data.</p>
+      </section>
+    </div>
+  </aside>
+
+  <!-- App shell -->
+  <div class="app">
+
+    <!-- Top bar -->
+    <header class="topbar">
+      <button class="topbar-btn" id="btn-menu" aria-label="Open menu">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+             stroke-width="2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"/>
+          <line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+      </button>
+      <h1 class="topbar-title">SunSafe</h1>
+      <span class="topbar-location" id="topbar-location">London</span>
+    </header>
+
+    <!-- Tab bar -->
+    <nav class="tabs" role="tablist">
+      <button class="tab active" data-tab="home" role="tab" aria-selected="true">Home</button>
+      <button class="tab" data-tab="forecast" role="tab" aria-selected="false">Forecast</button>
+      <button class="tab" data-tab="sunburn" role="tab" aria-selected="false">Sun Safety</button>
+      <button class="tab" data-tab="vitamind" role="tab" aria-selected="false">Vitamin D</button>
+      <button class="tab" data-tab="wearable" role="tab" aria-selected="false">Wearable</button>
+    </nav>
+
+    <main class="content">
+      <section class="pane active" id="pane-home">
+        <div class="hero hero-home" id="hero-home">
+          <div class="hero-eyebrow" id="home-eyebrow">Today at a glance</div>
+          <p class="hero-label">Main Recommendation</p>
+          <p class="hero-value hero-value-lg" id="home-headline">--</p>
+          <p class="hero-sub hero-sub-strong" id="home-summary">--</p>
+          <div class="hero-chip-row">
+            <span class="hero-chip" id="home-profile-chip">--</span>
+            <span class="hero-chip" id="home-weather-chip">--</span>
+          </div>
+          <div class="hero-sparkline-wrap">
+            <canvas id="home-sparkline" height="48"></canvas>
+          </div>
+        </div>
+
+        <section class="glance-grid">
+          <article class="glance-card glance-card-risk">
+            <p class="glance-label">Sunburn Risk</p>
+            <p class="glance-value risk-badge" id="home-risk">--</p>
+            <p class="glance-sub" id="home-burn">--</p>
+          </article>
+
+          <article class="glance-card glance-card-vitd">
+            <p class="glance-label">Vitamin D Safe Yield</p>
+            <p class="glance-value" id="home-vitd">--</p>
+            <p class="glance-sub" id="home-vitd-detail">--</p>
+          </article>
+
+          <article class="glance-card">
+            <p class="glance-label">Best Outdoor Window</p>
+            <p class="glance-value glance-value-sm" id="home-window">--</p>
+            <p class="glance-sub" id="home-window-detail">--</p>
+          </article>
+
+          <article class="glance-card">
+            <p class="glance-label">Forecast Confidence</p>
+            <p class="glance-value glance-value-sm" id="home-confidence">--</p>
+            <p class="glance-sub" id="home-confidence-detail">--</p>
+          </article>
+        </section>
+
+        <section class="action-strip">
+          <article class="action-card">
+            <span class="action-icon">⛱️</span>
+            <div>
+              <p class="action-title">Protection</p>
+              <p class="action-copy" id="home-protection">--</p>
+            </div>
+          </article>
+
+          <article class="action-card">
+            <span class="action-icon">🕒</span>
+            <div>
+              <p class="action-title">Peak UV</p>
+              <p class="action-copy" id="home-peak">--</p>
+            </div>
+          </article>
+
+          <article class="action-card">
+            <span class="action-icon">☀️</span>
+            <div>
+              <p class="action-title">Today&apos;s Call</p>
+              <p class="action-copy" id="home-callout">--</p>
+            </div>
+          </article>
+        </section>
+
+        <section class="planner-panel">
+          <div class="planner-head">
+            <div>
+              <p class="section-title">Today&apos;s Outdoor Planner</p>
+              <p class="planner-sub" id="planner-caption">--</p>
+            </div>
+            <span class="planner-chip" id="planner-chip">--</span>
+          </div>
+          <div class="planner-strip" id="planner-strip"></div>
+        </section>
+
+        <section class="logger-grid">
+          <article class="logger-card logger-card-accent">
+            <p class="glance-label">Exposure Used Today</p>
+            <p class="glance-value" id="exposure-used">--</p>
+            <p class="glance-sub" id="exposure-remaining">--</p>
+          </article>
+
+          <article class="logger-card">
+            <div class="logger-head">
+              <div>
+                <p class="glance-label">Quick Log Exposure</p>
+                <p class="glance-sub">Track your outdoor time to personalize today&apos;s advice.</p>
+              </div>
+            </div>
+
+            <div class="quick-log-row">
+              <label class="quick-log-field">
+                Minutes outside
+                <input type="number" id="log-minutes" min="1" max="240" value="15" />
+              </label>
+
+              <label class="quick-log-field">
+                SPF used
+                <input type="number" id="log-spf" min="0" max="100" value="0" />
+              </label>
+            </div>
+
+            <label class="quick-log-field quick-log-field-full">
+              Notes (optional)
+              <input type="text" id="log-notes" maxlength="80" placeholder="Lunch walk, beach, gardening..." />
+            </label>
+
+            <div class="quick-log-actions">
+              <button class="btn-primary" id="btn-log-exposure">Log Exposure</button>
+              <p class="sp-hint" id="log-status"></p>
+            </div>
+          </article>
+        </section>
+
+        <h2 class="section-title">Next Three Days</h2>
+        <div class="day-scroll" id="home-days"></div>
+      </section>
+
+      <!-- ─── Forecast tab ─── -->
+      <section class="pane" id="pane-forecast">
+        <div class="hero" id="hero-forecast">
+          <p class="hero-label">Forecast Overview</p>
+          <p class="hero-value" id="fc-uv">--</p>
+          <p class="hero-sub" id="fc-temp">--</p>
+          <p class="hero-sub" id="fc-cloud">--</p>
+          <p class="hero-sub" id="fc-status">Loading…</p>
+        </div>
+        <!-- 7-Day UV Trend Graph -->
+        <section class="chart-section">
+          <h2 class="section-title">7-Day UV Trend</h2>
+          <div class="chart-container">
+            <canvas id="fc-chart"></canvas>
+          </div>
+        </section>
+
+        <h2 class="section-title">Past &amp; Upcoming Days</h2>
+        <div class="day-scroll" id="fc-days"></div>
+      </section>
+
+      <!-- ─── Sunburn tab ─── -->
+      <section class="pane" id="pane-sunburn">
+        <div class="hero" id="hero-sunburn">
+          <p class="hero-label">Sun Safety Detail</p>
+          <p class="hero-value risk-badge" id="sb-risk">--</p>
+          <p class="hero-sub" id="sb-burn">--</p>
+          <p class="hero-sub" id="sb-advice">--</p>
+        </div>
+
+        <!-- Live BLE Sensor Banner -->
+        <section class="ble-live-banner" id="sb-ble-banner" hidden>
+          <div class="ble-indicator">
+            <span class="ble-dot" id="sb-ble-dot"></span>
+            <span class="ble-label" id="sb-ble-label">Sensor disconnected</span>
+          </div>
+          <span class="ble-uv" id="sb-ble-uv">--</span>
+        </section>
+
+        <!-- Exposure Progress Bar (warning style) -->
+        <section class="progress-section" id="sb-progress-section">
+          <div class="progress-header">
+            <p class="progress-title">Exposure Limit</p>
+            <p class="progress-value" id="sb-progress-label">0 / -- min</p>
+          </div>
+          <div class="progress-track progress-track-warn">
+            <div class="progress-fill progress-fill-warn" id="sb-progress-fill" style="width:0%"></div>
+          </div>
+          <p class="progress-hint" id="sb-progress-hint">Stay within your safe window to avoid sunburn.</p>
+        </section>
+
+        <section class="logger-card sensor-summary-panel" id="sb-sensor-region" hidden>
+          <div class="logger-head">
+            <div>
+              <p class="glance-label">Bluetooth Sensor Exposure</p>
+              <p class="glance-sub">Estimated exposure tracked from recent wearable sensor readings.</p>
+            </div>
+          </div>
+          <div class="glance-grid sensor-summary-grid">
+            <article class="glance-card glance-card-risk">
+              <p class="glance-label">Exposure Logged</p>
+              <p class="glance-value" id="sb-sensor-minutes">--</p>
+              <p class="glance-sub" id="sb-sensor-detail">--</p>
+            </article>
+            <article class="glance-card">
+              <p class="glance-label">Safe Window Use</p>
+              <p class="glance-value glance-value-sm" id="sb-sensor-window">--</p>
+              <p class="glance-sub" id="sb-sensor-window-detail">--</p>
+            </article>
+          </div>
+        </section>
+
+        <!-- Historical Risk Graph -->
+        <section class="chart-section">
+          <h2 class="section-title">UV Exposure History</h2>
+          <div class="chart-container">
+            <canvas id="sb-chart"></canvas>
+          </div>
+        </section>
+
+        <h2 class="section-title">Risk History</h2>
+        <div class="day-scroll" id="sb-days"></div>
+      </section>
+
+      <!-- ─── Vitamin D tab ─── -->
+      <section class="pane" id="pane-vitamind">
+        <div class="hero" id="hero-vitamind">
+          <p class="hero-label">Vitamin D Detail</p>
+          <p class="hero-value" id="vd-rate">--</p>
+          <p class="hero-sub" id="vd-daily">--</p>
+          <p class="hero-sub" id="vd-advice">--</p>
+        </div>
+
+        <!-- Live BLE Sensor Banner -->
+        <section class="ble-live-banner" id="vd-ble-banner" hidden>
+          <div class="ble-indicator">
+            <span class="ble-dot" id="vd-ble-dot"></span>
+            <span class="ble-label" id="vd-ble-label">Sensor disconnected</span>
+          </div>
+          <span class="ble-uv" id="vd-ble-uv">--</span>
+        </section>
+
+        <!-- Vitamin D Intake Progress Bar -->
+        <section class="progress-section" id="vd-progress-section">
+          <div class="progress-header">
+            <p class="progress-title">Daily Vitamin D Intake</p>
+            <p class="progress-value" id="vd-progress-label">0 / 1000 IU</p>
+          </div>
+          <div class="progress-track progress-track-vitd">
+            <div class="progress-fill progress-fill-vitd" id="vd-progress-fill" style="width:0%"></div>
+          </div>
+          <p class="progress-hint" id="vd-progress-hint">Track your vitamin D production towards the daily recommended intake.</p>
+        </section>
+
+        <section class="logger-card sensor-summary-panel" id="vd-sensor-region" hidden>
+          <div class="logger-head">
+            <div>
+              <p class="glance-label">Bluetooth Sensor Exposure</p>
+              <p class="glance-sub">Sensor-assisted vitamin D logging from your recent wearable readings.</p>
+            </div>
+          </div>
+          <div class="glance-grid sensor-summary-grid">
+            <article class="glance-card glance-card-vitd">
+              <p class="glance-label">Vitamin D Logged</p>
+              <p class="glance-value" id="vd-sensor-dose">--</p>
+              <p class="glance-sub" id="vd-sensor-dose-detail">--</p>
+            </article>
+            <article class="glance-card">
+              <p class="glance-label">Tracked Exposure</p>
+              <p class="glance-value glance-value-sm" id="vd-sensor-minutes">--</p>
+              <p class="glance-sub" id="vd-sensor-minutes-detail">--</p>
+            </article>
+          </div>
+        </section>
+
+        <!-- Historical Vitamin D Graph -->
+        <section class="chart-section">
+          <h2 class="section-title">Vitamin D Production History</h2>
+          <div class="chart-container">
+            <canvas id="vd-chart"></canvas>
+          </div>
+        </section>
+
+        <h2 class="section-title">Vitamin D Trend</h2>
+        <div class="day-scroll" id="vd-days"></div>
+      </section>
+
+      <section class="pane" id="pane-wearable">
+        <div class="hero" id="hero-wearable">
+          <p class="hero-label">Wearable UV Sensor Feed</p>
+          <p class="hero-value" id="wr-uv">--</p>
+          <p class="hero-sub" id="wr-status">No sensor CSV loaded</p>
+          <p class="hero-sub" id="wr-last-seen">Waiting for stored readings</p>
+        </div>
+
+        <section class="sensor-control-card">
+          <div class="sensor-control-row">
+            <button class="btn-primary" id="btn-sensor-refresh" type="button">Refresh CSV Feed</button>
+            <button class="btn-secondary" id="btn-sensor-sample" type="button">Load Sample Feed</button>
+          </div>
+
+          <p class="sp-hint" id="sensor-help">Expected CSV file: <strong>data/logs/wearable_uv_sensor_feed.csv</strong></p>
+          <p class="sp-hint" id="sensor-schema">Columns: timestamp_utc, sensor_id, uv_index, device_temperature_c, relative_humidity_pct, sensor_status, notes</p>
+        </section>
+
+        <section class="glance-grid wearable-grid">
+          <article class="glance-card glance-card-risk">
+            <p class="glance-label">Sensor Burn Risk</p>
+            <p class="glance-value risk-badge" id="wr-risk">--</p>
+            <p class="glance-sub" id="wr-burn">--</p>
+          </article>
+
+          <article class="glance-card glance-card-vitd">
+            <p class="glance-label">Sensor Vitamin D</p>
+            <p class="glance-value" id="wr-vitd">--</p>
+            <p class="glance-sub" id="wr-vitd-detail">--</p>
+          </article>
+
+          <article class="glance-card">
+            <p class="glance-label">Cumulative Sensor Dose</p>
+            <p class="glance-value glance-value-sm" id="wr-dose">--</p>
+            <p class="glance-sub" id="wr-dose-detail">--</p>
+          </article>
+
+          <article class="glance-card">
+            <p class="glance-label">Sensor vs Forecast</p>
+            <p class="glance-value glance-value-sm" id="wr-delta">--</p>
+            <p class="glance-sub" id="wr-delta-detail">--</p>
+          </article>
+        </section>
+
+        <section class="action-strip">
+          <article class="action-card">
+            <span class="action-icon">📄</span>
+            <div>
+              <p class="action-title">CSV Guidance</p>
+              <p class="action-copy" id="wr-advice">Stored wearable readings will be turned into on-body guidance.</p>
+            </div>
+          </article>
+        </section>
+
+        <!-- Sensor UV Timeseries Graph -->
+        <section class="chart-section">
+          <h2 class="section-title">Sensor UV Over Time</h2>
+          <div class="chart-container">
+            <canvas id="wr-chart"></canvas>
+          </div>
+        </section>
+
+        <h2 class="section-title">Recent CSV Sensor Readings</h2>
+        <div class="day-scroll" id="wr-readings"></div>
+      </section>
+    </main>
+  </div>
+
+  <script src="./app.js"></script>
+</body>
+</html>
